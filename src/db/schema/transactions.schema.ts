@@ -6,6 +6,7 @@ import { bigint, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 export const transactions = pgTable('transactions', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: text('user_id').notNull(),
+  externalId: text('external_id').unique(),
   source: text('source').notNull(), // 'monobank' | 'scanner' | 'manual'
   amountKopiyky: bigint('amount_kopiyky', { mode: 'number' }).notNull(),
   currency: text('currency').notNull().default('UAH'),
