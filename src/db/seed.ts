@@ -1,4 +1,4 @@
-import { assertKopiyky, type CurrencyCode, type TransactionSource } from '@fopilot/shared';
+import { assertKopiyky, type CurrencyCode, type TransactionSource } from '../shared/index.js';
 import { getNbuRate } from '../modules/nbu/stub.js';
 import { db } from './index.js';
 import { transactions } from './schema/transactions.schema.js';

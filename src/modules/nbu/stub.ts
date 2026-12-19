@@ -1,4 +1,4 @@
-import type { CurrencyCode } from '@fopilot/shared';
+import type { CurrencyCode } from '../../shared/index.js';
 
 export interface NbuRate {
   currency: CurrencyCode;
