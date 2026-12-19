@@ -1,5 +1,6 @@
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
+import { cors } from 'hono/cors';
 import { archiveRoutes } from './modules/archive/index.js';
 import { authRoutes } from './modules/auth/index.js';
 import { dashboardRoutes } from './modules/dashboard/index.js';
@@ -9,8 +10,18 @@ import { scannerRoutes } from './modules/scanner/index.js';
 import { telegramRoutes } from './modules/telegram/index.js';
 import { transactionsRoutes } from './modules/transactions/index.js';
 
+const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:5173';
+
 const app = new Hono()
   .basePath('/api')
+  .use(
+    '*',
+    // credentials: true + конкретный origin (не '*') нужны, чтобы браузер отправлял HttpOnly cookie
+    cors({
+      origin: frontendUrl,
+      credentials: true,
+    }),
+  )
   .get('/health', (c) => c.json({ status: 'ok' }))
   .route('/auth', authRoutes)
   .route('/monobank', monobankRoutes)
