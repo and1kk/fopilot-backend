@@ -1,5 +1,4 @@
-import { Hono } from 'hono';
-
-export const scannerRoutes = new Hono().get('/health', (c) =>
-  c.json({ module: 'scanner', status: 'ok' }),
-);
+export { scannerRoutes } from './routes.js';
+export * from './schemas.js';
+export * from './service.js';
+export * from './vision.adapter.js';
