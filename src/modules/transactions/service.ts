@@ -40,8 +40,6 @@ export async function listTransactions(
   _userId: string,
   _query: ListTransactionsQuery,
 ): Promise<TransactionDto[]> {
-  // TODO(Red Zone): SELECT из `transactions` с обязательным WHERE userId = _userId
-  // + опциональные фильтры: from/to (occurredAt), currency, source, search (ilike description).
   let conditions = [eq(transactions.userId, _userId)];
   if (_query.currency) conditions.push(eq(transactions.currency, _query.currency));
   if (_query.source) conditions.push(eq(transactions.source, _query.source));
@@ -62,9 +60,6 @@ export async function createTransaction(
   _userId: string,
   _input: CreateTransactionInput,
 ): Promise<TransactionDto> {
-  // TODO(Red Zone): получить курс через getNbuRate(input.currency, new Date(input.occurredAt)),
-  // пересчитать uahEquivalentKopiyky в целых копейках (assertKopiyky),
-  // выполнить INSERT с userId = _userId и вернуть созданную запись.
   const occurredAt = new Date(_input.occurredAt);
   const { rateKopiykyPerUnit } = await getNbuRate(_input.currency, occurredAt);
   const uahEquivalentKopiyky = toUahEquivalentKopiyky(_input.amountKopiyky, rateKopiykyPerUnit);
@@ -91,17 +86,59 @@ export async function updateTransaction(
   _id: string,
   _input: UpdateTransactionInput,
 ): Promise<TransactionDto | null> {
-  // TODO(Red Zone): найти запись по (id AND userId) — защита от BOLA.
-  // Если не найдена — вернуть null.
-  // Если изменились amountKopiyky / currency / occurredAt — пересчитать uahEquivalentKopiyky через getNbuRate.
-  // Выполнить UPDATE с WHERE (id AND userId).
-  throw new Error('Not implemented: updateTransaction');
+  const [existing] = await db
+    .select()
+    .from(transactions)
+    .where(and(eq(transactions.id, _id), eq(transactions.userId, _userId)));
+
+  if (!existing) return null;
+  const nextAmount = _input.amountKopiyky ?? existing.amountKopiyky;
+  const nextCurrency = (_input.currency ?? existing.currency) as TransactionDto['currency'];
+  const nextOccurredAt = _input.occurredAt ? new Date(_input.occurredAt) : existing.occurredAt;
+  const nextDescription = _input.description ?? existing.description;
+
+  if (
+    nextAmount === existing.amountKopiyky &&
+    nextCurrency === existing.currency &&
+    nextOccurredAt.getTime() === existing.occurredAt.getTime() &&
+    nextDescription === existing.description
+  ) {
+    return toTransactionDto(existing);
+  }
+
+  let nextUahEquivalentKopiyky = existing.uahEquivalentKopiyky;
+  if (
+    _input.amountKopiyky !== undefined ||
+    _input.currency !== undefined ||
+    _input.occurredAt !== undefined
+  ) {
+    const { rateKopiykyPerUnit } = await getNbuRate(nextCurrency, nextOccurredAt);
+    nextUahEquivalentKopiyky = toUahEquivalentKopiyky(nextAmount, rateKopiykyPerUnit);
+  }
+
+  const [updated] = await db
+    .update(transactions)
+    .set({
+      amountKopiyky: nextAmount,
+      currency: nextCurrency,
+      occurredAt: nextOccurredAt,
+      description: nextDescription,
+      uahEquivalentKopiyky: nextUahEquivalentKopiyky,
+    })
+    .where(and(eq(transactions.id, _id), eq(transactions.userId, _userId)))
+    .returning();
+
+  return updated ? toTransactionDto(updated) : null;
 }
 
 export async function deleteTransaction(
   _userId: string,
   _id: string,
 ): Promise<boolean> {
-  // TODO(Red Zone): выполнить DELETE с WHERE (id AND userId) и вернуть true, если строка удалена.
-  throw new Error('Not implemented: deleteTransaction');
+  const deleted = await db
+    .delete(transactions)
+    .where(and(eq(transactions.id, _id), eq(transactions.userId, _userId)))
+    .returning({ id: transactions.id });
+
+  return deleted.length > 0;
 }
