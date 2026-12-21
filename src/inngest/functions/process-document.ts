@@ -1,4 +1,5 @@
 import {
+  createGroqVisionProvider,
   extractDocumentWithFallback,
   type AllowedScannerMimeType,
   type VisionProvider,
@@ -16,19 +17,40 @@ export interface DocumentUploadedEventData {
   fileBase64: string;
 }
 
+/**
+ * Локальний fallback-провайдер для dev/demo, коли ключі Gemini/Groq ще не налаштовані.
+ * Повертає валідну структуру `ExtractedDocument`, яка проходить через `extractDocumentWithFallback`.
+ */
 function createDevVisionProvider(name: 'gemini' | 'groq'): VisionProvider {
   return {
     name,
     async extract(input: VisionScanInput) {
       return {
         occurredAt: new Date().toISOString(),
-        amountKopiyky: -125_000,
+        amountKopiyky: -125_000, // -1250.00 грн (приклад чеку/інвойсу)
         currency: 'UAH',
         category: 'Офіс та сервіси',
         description: `Скан: ${input.fileName}`,
         lineItems: [{ name: input.fileName, quantity: 1, amountKopiyky: -125_000 }],
       };
     },
+  };
+}
+
+function resolveVisionProviders(): { primary: VisionProvider; fallback: VisionProvider } {
+  const groqApiKey = process.env.GROQ_API_KEY;
+  if (groqApiKey) {
+    const groqProvider = createGroqVisionProvider(groqApiKey);
+    // Поки GEMINI_API_KEY не підключений — використовуємо реальний Groq Vision як primary + fallback
+    return {
+      primary: groqProvider,
+      fallback: groqProvider,
+    };
+  }
+
+  return {
+    primary: createDevVisionProvider('gemini'),
+    fallback: createDevVisionProvider('groq'),
   };
 }
 
@@ -41,10 +63,7 @@ export async function executeDocumentScanJob(data: DocumentUploadedEventData): P
     const buffer = new Uint8Array(Buffer.from(fileBase64, 'base64'));
     const { result, provider } = await extractDocumentWithFallback(
       { fileName, mimeType, buffer },
-      {
-        primary: createDevVisionProvider('gemini'),
-        fallback: createDevVisionProvider('groq'),
-      },
+      resolveVisionProviders(),
     );
 
     const tx = await createTransaction(userId, {
