@@ -9,7 +9,7 @@ import { nbuRoutes } from './modules/nbu/index.js';
 import { scannerRoutes } from './modules/scanner/index.js';
 import { telegramRoutes } from './modules/telegram/index.js';
 import { transactionsRoutes } from './modules/transactions/index.js';
-
+import {profileRoutes} from './modules/profile/index.js';
 const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:5173';
 
 const app = new Hono()
@@ -30,7 +30,9 @@ const app = new Hono()
   .route('/telegram', telegramRoutes)
   .route('/scanner', scannerRoutes)
   .route('/transactions', transactionsRoutes)
-  .route('/archive', archiveRoutes);
+  .route('/archive', archiveRoutes)
+  .route('/profile', profileRoutes)
+
 
 export type AppType = typeof app;
 export { app };

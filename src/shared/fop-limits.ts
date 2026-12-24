@@ -1,4 +1,5 @@
-import type { Kopiyky } from './money.js';
+import { FOP_YEAR_CONFIG } from './fop-year-config.js';
+import { assertKopiyky, subtractKopiyky, type Kopiyky } from './money.js';
 
 export type FopGroup = 1 | 2 | 3;
 
@@ -16,17 +17,61 @@ export const FOP_LIMIT_MZP_MULTIPLIER: Record<FopGroup, number> = {
 };
 
 /**
- * Минимальная заработная плата (в копейках) по годам.
+ * Минимальная заработная плата (в копейках) по годам (из FOP_YEAR_CONFIG).
  */
-export const MIN_WAGE_KOPIYKY_BY_YEAR: Record<number, Kopiyky> = {
-  2025: 800_000, // 8 000.00 грн
-  2026: 864_700, // 8 647.00 грн (ориентир, обновляется по закону о Госбюджете)
-};
+export const MIN_WAGE_KOPIYKY_BY_YEAR: Record<number, Kopiyky> = Object.fromEntries(
+  Object.entries(FOP_YEAR_CONFIG).map(([year, cfg]) => [Number(year), cfg.minWageKopiyky]),
+);
 
 export function getFopAnnualLimitKopiyky(group: FopGroup, year: number): Kopiyky {
   const minWage = MIN_WAGE_KOPIYKY_BY_YEAR[year];
   if (minWage === undefined) {
     throw new Error(`Minimum wage is not configured for year ${year}`);
   }
-  return minWage * FOP_LIMIT_MZP_MULTIPLIER[group];
+  return assertKopiyky(minWage * FOP_LIMIT_MZP_MULTIPLIER[group]);
+}
+
+export type FopLimitAlertLevel = 80 | 90 | 95 | 100 | null;
+
+export interface FopLimitProgress {
+  limitKopiyky: Kopiyky;
+  usedKopiyky: Kopiyky;
+  remainingKopiyky: Kopiyky;
+  usagePercent: number;
+  alertLevel: FopLimitAlertLevel;
+}
+
+export function calculateFopLimitProgress(
+  group: FopGroup,
+  year: number,
+  incomeKopiyky: Kopiyky,
+): FopLimitProgress {
+  const usedKopiyky = assertKopiyky(incomeKopiyky);
+  if (usedKopiyky < 0) {
+    throw new RangeError('Income kopiyky cannot be negative');
+  }
+
+  const limitKopiyky = getFopAnnualLimitKopiyky(group, year);
+  const remainingKopiyky = subtractKopiyky(limitKopiyky, usedKopiyky);
+  const usagePercent = Math.floor((usedKopiyky * 1000) / limitKopiyky) / 10;
+
+  // Проверяем пороги перекрёстным умножением целых чисел, чтобы избежать float-ошибок на границах.
+  let alertLevel: FopLimitAlertLevel = null;
+  if (usedKopiyky >= limitKopiyky) {
+    alertLevel = 100;
+  } else if (usedKopiyky * 100 >= limitKopiyky * 95) {
+    alertLevel = 95;
+  } else if (usedKopiyky * 100 >= limitKopiyky * 90) {
+    alertLevel = 90;
+  } else if (usedKopiyky * 100 >= limitKopiyky * 80) {
+    alertLevel = 80;
+  }
+
+  return {
+    limitKopiyky,
+    usedKopiyky,
+    remainingKopiyky,
+    usagePercent,
+    alertLevel,
+  };
 }
